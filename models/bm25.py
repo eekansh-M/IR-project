@@ -169,5 +169,8 @@ if __name__ == "__main__":
 
     run = model.run(queries, name="bm25", runs_dir=a.runs_dir)
     m = evaluate(run, qrels)
-    print(f'BM25      nDCG@10={m["nDCG@10"]:.4f}  Recall@100={m["Recall@100"]:.4f}  judged@10={m["judged@10"]:.4f}')
+    print(f'BM25      nDCG@10={m["nDCG@10"]:.4f}  Recall@100={m["Recall@100"]:.4f}  '
+      f'judged@10 = {m["judged@10"]:.4f}  unlabeled@10 = {1 - m["judged@10"]:.1%} '
+      f'(~{10 * (1 - m["judged@10"]):.1f} of 10 per query)')
+
     show_example(model, run, queries, qrels)
