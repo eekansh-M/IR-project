@@ -88,29 +88,9 @@ def judged_at_k(ranked, rels, k=10):
     return sum(d in rels for d in ranked[:k]) / k
 
 
-def per_query(run, qrels, fn=ndcg_at_k):  # NEW: per-query scores, for significance tests and helped/hurt analysis
+def per_query(run, qrels, fn=ndcg_at_k):  # NEW: per-query scores, for the RM3 helped/hurt analysis
     """{qid: score} for one metric (default nDCG@10); queries where it is undefined are left out."""
     return {q: v for q, ranked in run.items() if (v := fn(ranked, qrels[q])) is not None}
-
-
-def paired_test(run_a, run_b, qrels, fn=ndcg_at_k, trials=10000, seed=0):  # NEW: paired significance test
-    """Compare two runs on the SAME queries, one metric at a time (default nDCG@10).
-    Returns mean of each run, mean difference (b - a), and two p-values:
-      - paired t-test (scipy.stats.ttest_rel)
-      - randomization test: randomly swap a/b per query `trials` times and count how often the
-        mean difference is at least as large as the real one (makes no normality assumption)."""
-    import numpy as np
-    from scipy.stats import ttest_rel
-    a, b = per_query(run_a, qrels, fn), per_query(run_b, qrels, fn)
-    qids = sorted(a.keys() & b.keys())                       # pair up the same queries in both runs
-    x, y = np.array([a[q] for q in qids]), np.array([b[q] for q in qids])
-    d = y - x                                                # per-query difference
-    rng = np.random.default_rng(seed)
-    signs = rng.choice([-1, 1], size=(trials, len(d)))       # each row: a random swap of a/b per query
-    p_rand = (np.abs((signs * d).mean(axis=1)) >= abs(d.mean())).mean()
-    return {"n": len(qids), "mean_a": x.mean(), "mean_b": y.mean(), "diff": d.mean(),
-            "p_ttest": ttest_rel(y, x).pvalue, "p_random": p_rand,
-            "b_better": int((d > 0).sum()), "a_better": int((d < 0).sum()), "ties": int((d == 0).sum())}
 
 
 def evaluate(run, qrels):

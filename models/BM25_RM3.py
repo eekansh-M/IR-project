@@ -7,8 +7,7 @@ from itertools import product                         # NEW: loops over every co
 import pandas as pd                                   # NEW: to save the tuning results as CSV tables
 from pyserini.analysis import Analyzer, get_lucene_analyzer  # NEW: stems query words the same way the index does
 from bm25 import (BM25Model, ensure_index, load_queries_and_qrels, evaluate, show_example, RUNS_DIR,
-                  per_query, judged_at_k,         # NEW: per_query and judged_at_k, for the helped/hurt analysis
-                  paired_test, ndcg_at_k, recall_at_k)  # NEW: for the paired significance test
+                  per_query, judged_at_k)         # NEW: per_query and judged_at_k, for the helped/hurt analysis
 
 NUM_TEST_QUERIES = 1000   # sample size to keep runs fast; 0 = all test queries
 NUM_TRAIN_QUERIES = 2000  # NEW: training queries used for tuning; 0 = all train queries (slow)
@@ -83,17 +82,6 @@ def rm3_analysis(model, bm25_run, rm3_run, queries, qrels, n=10, n_terms=8):
     return df
 
 
-def significance(bm25_run, rm3_run, qrels, alpha=0.05):
-    """NEW: paired significance tests of BM25+RM3 against BM25 on the same test queries."""
-    print(f'\nPaired significance test, BM25+RM3 vs BM25 (same test queries, alpha={alpha}):')
-    for name, fn in [("nDCG@10", ndcg_at_k), ("Recall@100", recall_at_k)]:
-        t = paired_test(bm25_run, rm3_run, qrels, fn)
-        verdict = "significant" if max(t["p_ttest"], t["p_random"]) < alpha else "NOT significant"
-        print(f'  {name:<11} BM25={t["mean_a"]:.4f}  RM3={t["mean_b"]:.4f}  diff={t["diff"]:+.4f}  '
-              f'p(t-test)={t["p_ttest"]:.4f}  p(randomization)={t["p_random"]:.4f}  -> {verdict}  '
-              f'[RM3 better on {t["b_better"]}, worse on {t["a_better"]}, tied on {t["ties"]} of {t["n"]} queries]')
-
-
 if __name__ == '__main__':
     index_dir = ensure_index()
     # NEW: two disjoint query sets: train for tuning, test for the final numbers
@@ -130,8 +118,5 @@ if __name__ == '__main__':
     report('BM25+RM3', evaluate(run, test_qrels))                            # changed: label was 'BM25'
     show_example(model, run, test_q, test_qrels)
 
-    # NEW: step 4, is the RM3 vs BM25 difference statistically significant?
-    significance(bm25_run, run, test_qrels)
-
-    # NEW: step 5, where RM3 helped and hurt most on test, and which terms it added (RM3 is still on here)
+    # NEW: step 4, where RM3 helped and hurt most on test, and which terms it added (RM3 is still on here)
     rm3_analysis(model, bm25_run, run, test_q, test_qrels)
