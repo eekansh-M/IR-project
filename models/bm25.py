@@ -15,7 +15,21 @@ GRADES = {"E": 0, "S": 1, "C": 2, "I": 3}
 #       bm25.py, esci_index.py
 MODELS_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_DIR = os.path.dirname(MODELS_DIR)
-DATA_DIR = os.path.join(PROJECT_DIR, "data")
+
+
+def find_data_dir():
+    """Locate the folder holding shopping_queries_dataset_*.parquet, so it works across devices.
+    Order: ESCI_DATA_DIR env var, then data/, then esci-data/shopping_queries_dataset/ (the cloned repo)."""
+    candidates = [os.environ.get("ESCI_DATA_DIR"),
+                  os.path.join(PROJECT_DIR, "data"),
+                  os.path.join(PROJECT_DIR, "esci-data", "shopping_queries_dataset")]
+    for c in candidates:
+        if c and os.path.exists(os.path.join(c, "shopping_queries_dataset_examples.parquet")):
+            return c
+    return os.path.join(PROJECT_DIR, "data")
+
+
+DATA_DIR = find_data_dir()
 OUT_DIR = os.path.join(PROJECT_DIR, "esci_us")
 INDEX_DIR = os.path.join(OUT_DIR, "index")
 RUNS_DIR = os.path.join(PROJECT_DIR, "runs")
