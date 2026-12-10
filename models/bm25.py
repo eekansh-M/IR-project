@@ -53,14 +53,15 @@ def ensure_index(data_dir=DATA_DIR, out_dir=OUT_DIR, threads=4):
 
 # ---------- queries and relevance judgments ----------
 
-def load_queries_and_qrels(data_dir=DATA_DIR, num_queries=1000, seed=42):
-    """US test queries from the small version; qrels[qid][product_id] = grade.
-    num_queries=0 or None keeps all test queries."""
+def load_queries_and_qrels(data_dir=DATA_DIR, num_queries=1000, seed=42, split="test"):  # split: "train" (for tuning) or "test" (for final results)
+    """US queries from the small version of the given split; qrels[qid][product_id] = grade.
+    num_queries=0 or None keeps all queries of that split."""
     ex = pd.read_parquet(
         os.path.join(data_dir, "shopping_queries_dataset_examples.parquet"),
         columns=["query_id", "query", "product_id", "esci_label", "product_locale", "split", "small_version"],
     )
-    ex = ex[(ex.product_locale == "us") & (ex.split == "test") & (ex.small_version == 1)]
+    # keep only rows from the requested split (was hard-coded to "test"); ESCI fixes which queries are train vs test
+    ex = ex[(ex.product_locale == "us") & (ex.split == split) & (ex.small_version == 1)]
     ex = ex.assign(qid=ex.query_id.astype(str), grade=ex.esci_label.map(GRADES))
 
     queries = dict(zip(ex.qid, ex["query"]))
@@ -99,6 +100,11 @@ def recall_at_k(ranked, rels, k=100):
 
 def judged_at_k(ranked, rels, k=10):
     return sum(d in rels for d in ranked[:k]) / k
+
+
+def per_query(run, qrels, fn=ndcg_at_k):  # NEW: per-query scores, for the RM3 helped/hurt analysis
+    """{qid: score} for one metric (default nDCG@10); queries where it is undefined are left out."""
+    return {q: v for q, ranked in run.items() if (v := fn(ranked, qrels[q])) is not None}
 
 
 def evaluate(run, qrels):

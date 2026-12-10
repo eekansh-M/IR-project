@@ -1,3 +1,4 @@
 data/
 indexes/
-runs/
+esci_us/
+__pycache__/
