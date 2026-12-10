@@ -1,16 +1,22 @@
 """
-Paired significance tests for BM25 vs BM25+RM3 (nDCG@10 and Recall@100).
+Paired significance tests between the BM25 / BM25+RM3 runs (nDCG@10 and Recall@100).
 
 How to run (from the project root, IR-project/):
-  1. python models/bm25.py (writes to runs/bm25.txt)
-  2. python models/BM25_RM3.py (writes runs/bm25_rm3.txt)
-  3. python testing/significance.py
+  python testing/significance.py                      # all default comparisons (below)
+  python testing/significance.py --pairs bm25:bm25_tuned bm25_tuned:bm25_rm3_tuned   # custom a:b pairs
 
-Both models must use the same --num_queries / --seed (defaults: 1000 / 42) so the queries pair up.
+Reads TREC run files runs/<name>.txt (written by the model scripts / tuning). Each pair "a:b" tests
+whether b differs from a. Default pairs:
+  bm25:bm25_tuned            tuning BM25
+  bm25_rm3:bm25_rm3_tuned    tuning BM25+RM3
+  bm25:bm25_rm3              RM3 on untuned BM25
+  bm25_tuned:bm25_rm3_tuned  RM3 on tuned BM25
+  bm25:bm25_rm3_tuned        baseline vs. best model
+Runs must cover the same queries (same --num_queries / --seed); only common queries are compared.
 The dataset folder is found automatically (data/ or esci-data/shopping_queries_dataset/);
 set the ESCI_DATA_DIR environment variable to override.
 
-Outputs: esci_us/perquery_bm25.csv, esci_us/perquery_bm25_rm3.csv, esci_us/significance.csv
+Outputs: testing/results/perquery_<run>.csv and testing/results/significance_<b>_vs_<a>.csv
 """
 import argparse, os
 import numpy as np
@@ -20,7 +26,9 @@ from scipy import stats
 import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "models"))
 from bm25 import (load_queries_and_qrels, ndcg_at_k, recall_at_k, judged_at_k,
-                  DATA_DIR, RUNS_DIR, OUT_DIR)
+                  DATA_DIR, RUNS_DIR)
+
+RESULTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "results")
 
 METRICS = {"ndcg_10": lambda r, q: ndcg_at_k(r, q, 10),
            "recall_100": lambda r, q: recall_at_k(r, q, 100),
@@ -43,13 +51,24 @@ def perquery(run, qrels):
     return pd.DataFrame.from_dict(rows, orient="index", dtype=float)
 
 
-def paired_tests(runs_dir, out_dir, data_dir, a="bm25", b="bm25_rm3", metrics=("ndcg_10", "recall_100"),
+DEFAULT_PAIRS = ["bm25:bm25_tuned", "bm25_rm3:bm25_rm3_tuned", "bm25:bm25_rm3",
+                 "bm25_tuned:bm25_rm3_tuned", "bm25:bm25_rm3_tuned"]
+
+
+def load_perquery(name, runs_dir, out_dir, qrels, cache={}):
+    if name not in cache:
+        path = os.path.join(runs_dir, f"{name}.txt")
+        if not os.path.exists(path):
+            raise SystemExit(f"Missing run file: {path}")
+        cache[name] = perquery(read_run(path), qrels)
+        cache[name].to_csv(os.path.join(out_dir, f"perquery_{name}.csv"))
+    return cache[name]
+
+
+def paired_tests(runs_dir, out_dir, qrels, a="bm25", b="bm25_rm3", metrics=("ndcg_10", "recall_100"),
                  n_boot=10000, seed=0):
-    _, qrels = load_queries_and_qrels(data_dir, num_queries=0)
-    pa = perquery(read_run(os.path.join(runs_dir, f"{a}.txt")), qrels)
-    pb = perquery(read_run(os.path.join(runs_dir, f"{b}.txt")), qrels)
-    pa.to_csv(os.path.join(out_dir, f"perquery_{a}.csv"))
-    pb.to_csv(os.path.join(out_dir, f"perquery_{b}.csv"))
+    pa = load_perquery(a, runs_dir, out_dir, qrels)
+    pb = load_perquery(b, runs_dir, out_dir, qrels)
     # pair on identical queries only
     common = pa.index.intersection(pb.index)
     pa, pb = pa.loc[common], pb.loc[common]
@@ -82,7 +101,7 @@ def paired_tests(runs_dir, out_dir, data_dir, a="bm25", b="bm25_rm3", metrics=("
             "sig_bonferroni_ttest": t_p < 0.05 / len(metrics),
         })
     res = pd.DataFrame(rows)
-    res.to_csv(os.path.join(out_dir, "significance.csv"), index=False)
+    res.to_csv(os.path.join(out_dir, f"significance_{b}_vs_{a}.csv"), index=False)
     print(res.round(4).T.to_string(header=False))
     return res
 
@@ -90,7 +109,12 @@ def paired_tests(runs_dir, out_dir, data_dir, a="bm25", b="bm25_rm3", metrics=("
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs_dir", default=RUNS_DIR)
-    ap.add_argument("--out_dir", default=OUT_DIR)
+    ap.add_argument("--out_dir", default=RESULTS_DIR)
     ap.add_argument("--data_dir", default=DATA_DIR)
+    ap.add_argument("--pairs", nargs="+", default=DEFAULT_PAIRS, help="a:b pairs; tests whether b differs from a")
     a = ap.parse_args()
-    paired_tests(a.runs_dir, a.out_dir, a.data_dir)
+    os.makedirs(a.out_dir, exist_ok=True)
+    _, qrels = load_queries_and_qrels(a.data_dir, num_queries=0)
+    for pair in a.pairs:
+        x, y = pair.split(":")
+        paired_tests(a.runs_dir, a.out_dir, qrels, x, y)

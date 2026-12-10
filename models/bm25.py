@@ -1,6 +1,5 @@
 import argparse, json, math, os, random
 import pandas as pd
-from pyserini.search.lucene import LuceneSearcher
 
 from esci_index import build_corpus, write_jsonl, run_index
 
@@ -124,6 +123,7 @@ class BM25Model:
     """BM25 over the ESCI US index. Call use_rm3() to add RM3 query expansion on top."""
 
     def __init__(self, index_dir=INDEX_DIR, k1=0.9, b=0.4, threads=4):
+        from pyserini.search.lucene import LuceneSearcher  # imported here so metric helpers work without a JVM
         self.searcher = LuceneSearcher(index_dir)
         self.searcher.set_bm25(k1=k1, b=b)  # Pyserini defaults
         self.threads = threads
