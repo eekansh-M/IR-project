@@ -12,6 +12,7 @@ whether b differs from a. Default pairs:
   bm25:bm25_rm3              RM3 on untuned BM25
   bm25_tuned:bm25_rm3_tuned  RM3 on tuned BM25
   bm25:bm25_rm3_tuned        baseline vs. best model
+  qld:..., bm25:qld, ...     query likelihood (run models/qld.py first; pairs with a missing run file are skipped)
 Runs must cover the same queries (same --num_queries / --seed); only common queries are compared.
 The dataset folder is found automatically (data/ or esci-data/shopping_queries_dataset/);
 set the ESCI_DATA_DIR environment variable to override.
@@ -52,7 +53,10 @@ def perquery(run, qrels):
 
 
 DEFAULT_PAIRS = ["bm25:bm25_tuned", "bm25_rm3:bm25_rm3_tuned", "bm25:bm25_rm3",
-                 "bm25_tuned:bm25_rm3_tuned", "bm25:bm25_rm3_tuned"]
+                 "bm25_tuned:bm25_rm3_tuned", "bm25:bm25_rm3_tuned",
+                 # query likelihood (models/qld.py): tuning, RM3 effect, and QLD vs BM25
+                 "qld:qld_tuned", "qld_rm3:qld_rm3_tuned", "qld:qld_rm3", "qld_tuned:qld_rm3_tuned",
+                 "bm25:qld", "bm25_tuned:qld_tuned", "bm25_rm3_tuned:qld_rm3_tuned"]
 
 
 def load_perquery(name, runs_dir, out_dir, qrels, cache={}):
@@ -117,4 +121,7 @@ if __name__ == "__main__":
     _, qrels = load_queries_and_qrels(a.data_dir, num_queries=0)
     for pair in a.pairs:
         x, y = pair.split(":")
+        if not all(os.path.exists(os.path.join(a.runs_dir, f"{r}.txt")) for r in (x, y)):
+            print(f"\nskipping {pair}: run file missing")
+            continue
         paired_tests(a.runs_dir, a.out_dir, qrels, x, y)
